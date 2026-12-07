@@ -10,8 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：准备就绪。** MVP 设计已完成（设计文档 v0.2），开工前的决策已全部确认，尚未开始编码。
-- 下一步：用户安装 Docker Desktop（第 4 节步骤 0），然后从步骤 1 开始搭建 MVP 工程骨架。
+- **状态：搭建 MVP 骨架中。** 步骤 0、1 完成。
+- 推进方式：**每完成一步停下，等用户确认后再做下一步。**
+- 下一步：用户安装 Python 3.13 后，做步骤 2（后端工程）。
 
 ## 3. 关键决策（摘要）
 
@@ -27,7 +28,10 @@
 | 文件上传 | 小程序 `wx.uploadFile` 传到后端，后端存 MinIO；MinIO 不对外 |
 | AI / 安全脑 / 孪生 | AI 不自研；安全脑和孪生平台无文档，MVP 只预留适配接口和字段 |
 | 规模 | 约 1.2 万师生，单台服务器 + Docker Compose，不用微服务、消息队列、Redis |
-| 本地开发环境 | 数据库、MinIO 用 Docker 跑；Python 依赖用 venv + pip（不用 uv / poetry）；项目要求 Python `>=3.12`（用户未另行指定，按此默认） |
+| 本地开发环境 | 数据库、MinIO 用 Docker 跑；Python 依赖用 venv + pip（不用 uv / poetry） |
+| Python 版本 | **3.13**（用户让选最稳定的；本机 3.15 太新，部分依赖可能没有预编译包）。本地 venv 和生产镜像 `python:3.13-slim` 都用 3.13 |
+| Git | 直接提交到 `master`，每步一个 commit |
+| 小程序 AppID | 暂无，`manifest.json` 用 `touristappid` 占位 |
 
 ## 4. 执行步骤（MVP 骨架）
 
@@ -35,8 +39,8 @@
 
 | # | 步骤 | 验证 | 状态 |
 |---|---|---|---|
-| 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ⬜ |
-| 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | — | ⬜ |
+| 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ✅ Docker 29.10.1 / Compose v5.8.1，守护进程正常 |
+| 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | `git check-ignore` 抽查忽略规则 | ✅ |
 | 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ⬜ |
 | 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ⬜ |
 | 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ⬜ |
@@ -57,15 +61,19 @@
 | `memory.md` | 本文件，跨会话交接记录 |
 | `docs/MVP产品设计文档.md` | MVP 需求的唯一依据：范围、角色权限、状态机（5.3 节）、功能、数据模型、网络架构（9.1 节）、小程序上线前置条件（10.1 节）、待确认事项、验收场景 |
 | `docs/全员隐患上报与处置系统 · 产品方案.pdf` | 原始产品方案和 20 条投标参数。纯图片 PDF，需渲染成图片再阅读 |
-| `.gitignore` | 目前只忽略 `.DS_Store` |
+| `README.md` | 项目简介、目录结构、开发环境 |
+| `backend/` `admin/` `miniprogram/` `deploy/` | 四个子工程目录，目前各只有一个 README 说明用途和搭建步骤 |
+| `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
 
 ## 6. 待办与待确认
 
-**用户待办：** 安装 Docker Desktop。
+**用户待办：** 从 python.org 安装 Python 3.13（macOS 安装包），步骤 2 前需要。
+
+**本机注意：** `docker` 不在 PATH 中，位于 `~/.docker/bin/docker`（命令里用完整路径，或在 Docker Desktop 设置里启用系统级 CLI）。
 
 **需学校 / 外部确认（详见设计文档第 12 节）：** 短信 API、小程序主体与备案、统一认证协议、安全脑和孪生文档、外部地图访问、部门 / 楼栋 / 调度员清单、匿名是否计积分、公网入口方案、内容安全要求。
 
-**本机环境：** Python 3.15、Node 26、npm 11；没有 Docker、Homebrew、PostgreSQL。
+**本机环境：** Python 3.15（另需装 3.13）、Node 26、npm 11、Docker Desktop；没有 Homebrew、本机 PostgreSQL。
 
 ## 7. 会话记录
 
@@ -85,3 +93,8 @@
 - 确认本地开发环境：数据库用 Docker，Python 依赖用 venv + pip，Python 版本按 `>=3.12`。
 - 应用户要求，提交删除 `docs/` 下两个旧文档（产品方案总结、实现思路与系统架构），内容已被 MVP 设计文档取代，需要时可从 commit `cdcee61` 找回。
 - 项目状态更新为**准备就绪**。
+
+### 2026-12-06（续）
+- 用户已安装 Docker Desktop，确认可用（CLI 在 `~/.docker/bin/`）。
+- 开工前确认：Python 用 3.13；直接提交到 master；每步完成后停下确认；AppID 暂用 `touristappid`。
+- 完成步骤 1：四个子工程目录（各含 README）、根 README、完善 `.gitignore`。
