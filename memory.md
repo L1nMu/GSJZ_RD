@@ -10,9 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–6 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–7 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 7（管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页）。
+- 下一步：用户确认后做步骤 8（小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装）。
 
 ## 3. 关键决策（摘要）
 
@@ -54,6 +54,10 @@
 | 短信发送 | `queue_sms` 写 `sms_logs`（同事务）；定时任务 `process_pending` 发送，失败重试 3 次（1 / 5 / 15 分钟），首发 + 3 次仍失败为 failed；SKIP LOCKED 防多进程重复。模板默认值在 `notification/sms.py`，示例数据从这里写入系统参数 |
 | 定时任务 | APScheduler BackgroundScheduler 随应用 lifespan 启停：短信 30 秒、自动归档 5 分钟 |
 | 生产环境模拟短信 | 允许（学校短信 API 未到），启动时记警告 |
+| 管理端依赖版本 | 全部固定精确版本：Vue 3.5.47、Vue Router 5.6.1、Pinia 4.1.0、Element Plus 2.14.9、axios 1.22.0、Vite 8.4.1、Vitest 5.1.2、vue-tsc 3.4.1。**TypeScript 用 5.9.3 而非最新 7.0**（7.0 为 Go 重写版，Vue 工具链兼容性未经充分检验） |
+| 管理端路由 | Vite `base: '/admin/'`，history 模式；开发服务器 `/api` 代理到 `localhost:8000`。菜单角色：工作台、工单台账 → 调度员 + 系统管理员；基础配置、用户与权限、操作日志 → 仅系统管理员 |
+| 管理端测试坑 | Vitest 须内联 Element Plus（`server.deps.inline`）：Node 直接加载时 async-validator 默认导出为对象，`el-form.validate()` 会静默判空表单为通过。浏览器打包不受影响 |
+| Element Plus 引入方式 | 全量引入（包约 1.1MB / gzip 360KB），校内网可接受，`chunkSizeWarningLimit` 调到 1200；图标只引用到的 |
 | 并发接单 | 工单 version 乐观锁，后到者得 `TicketConflictError`（409，"工单已被他人处理，请刷新后重试"） |
 
 ## 4. 执行步骤（MVP 骨架）
@@ -69,7 +73,7 @@
 | 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ✅ 7×13 组合全覆盖，共 187 个测试通过 |
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ✅ 248 个测试通过，真实服务冒烟通过 |
 | 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存储（改为本地磁盘） | 适配器测试 | ✅ 291 个测试通过，真实服务上传 / 读取冒烟通过 |
-| 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ⬜ |
+| 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ✅ 36 个测试、类型检查、构建通过；与后端联调登录通过 |
 | 8 | 小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装 | `build:mp-weixin` 通过，能在开发者工具打开 | ⬜ |
 | 9 | 部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example` | 配置检查（无 Docker 时无法实际启动） | ⬜ |
 | 10 | 更新 CLAUDE.md：安装、启动、测试（含单个测试）命令 | — | ⬜ |
@@ -113,7 +117,8 @@
 | `backend/app/scripts/seed.py` | 示例数据：4 部门、4 楼栋 21 楼层、4 类型、8 个参数（含短信模板）、7 个账号（密码 Hazard@2026）；可重复运行，不覆盖已有记录，prod 拒绝执行 |
 | `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` / `campus` / `published` 夹具）、`factories.py`（含完整测试场景 `Campus`）；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据、状态机、事件总线、工单流程测试 |
 | `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
-| `admin/` `miniprogram/` | 目前各只有 README |
+| `admin/` | 管理端工程，README 有命令、结构和约定。`src/api/http.ts` 请求封装、`src/stores/auth.ts` 登录状态、`src/router/{menu,guard,index}.ts` 菜单 / 守卫 / 路由、`src/layouts/AdminLayout.vue` 布局、`src/views/` 登录 / 改密 / 占位 / 无权限 / 404 |
+| `miniprogram/` | 目前只有 README |
 | `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
 
 ## 6. 待办与待确认
@@ -165,3 +170,5 @@
 - **变更：照片存储由 MinIO 改为本地磁盘**（MinIO 官方镜像已无法获取，用户授权选最稳定的方案），已同步 CLAUDE.md、设计文档、README。
 - 新增依赖 python-multipart、APScheduler。
 - 通知规则（哪个事件给谁发短信 / 站内消息）未做，留到业务阶段作为 TicketChanged 的订阅者实现。
+- 完成步骤 7：管理端工程（登录、首次改密、布局与按角色菜单、路由守卫、请求封装、占位页）。36 个前端测试、类型检查、构建通过；Vite 开发服务器经代理与后端联调登录通过。
+- 排查并修复测试环境问题：Element Plus 表单校验在 Vitest 中静默失效（async-validator 的 CJS/ESM 互操作），已通过内联 Element Plus 解决，并记入 README。
