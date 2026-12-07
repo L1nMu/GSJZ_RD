@@ -10,9 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–3 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–4 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 4（工单状态机 + 进程内事件分发）。
+- 下一步：用户确认后做步骤 5（登录与权限：openid 绑定、管理端登录、JWT、角色、数据范围、匿名隐藏）。
 
 ## 3. 关键决策（摘要）
 
@@ -39,6 +39,11 @@
 | 枚举存储 | VARCHAR 存枚举值（`str_enum`），不用 PG 原生枚举 |
 | 密码哈希 | argon2-cffi（Argon2id） |
 | 楼栋坐标 | 普通经纬度列（GCJ-02），暂不引入 GeoAlchemy2；PostGIS 扩展已启用备用 |
+| 状态机分层 | `state_machine.py` 只管"状态 × 操作 → 下一状态"（纯数据）；权限和数据范围在 `ticket/service.py` |
+| 事件订阅 | 事务内订阅者 `handler(session, event)` 与流转同事务（失败则整体回滚，用于写消息 / 短信记录 / 审计）；提交后订阅者 `after_commit=True`，失败只记日志（用于外部系统）。真正发短信由定时任务读 `sms_logs` 完成 |
+| 修正隐患类型 | 只允许在已上报、已受理（接单前）；派单时可同时修正，记两条事件 |
+| 工单号日期 | 按 Asia/Shanghai 本地日期（`app/core/clock.py`） |
+| 并发接单 | 工单 version 乐观锁，后到者得 `TicketConflictError`（409，"工单已被他人处理，请刷新后重试"） |
 
 ## 4. 执行步骤（MVP 骨架）
 
@@ -50,7 +55,7 @@
 | 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | `git check-ignore` 抽查忽略规则 | ✅ |
 | 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ✅ 15 个测试通过 |
 | 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ✅ 19 张表，46 个测试通过 |
-| 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ⬜ |
+| 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ✅ 7×13 组合全覆盖，共 187 个测试通过 |
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ⬜ |
 | 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存 MinIO | 适配器测试 | ⬜ |
 | 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ⬜ |
@@ -73,10 +78,17 @@
 | `backend/app/core/` | `config.py` 配置、`db.py` 引擎/会话/ORM 基类（含约束命名规则）、`orm.py` 主键/时间戳混入和枚举列、`errors.py` 统一错误格式、`security.py` 密码哈希 |
 | `backend/app/api/` | `health.py`；`mp/`、`admin/` 两组路由汇总点 |
 | `backend/app/modules/*/models.py` | 各模块表定义：account（User、UserRole）、config（Department、Building、Floor、Category、Setting）、files（StoredFile）、report（Report、ReportMedia）、ticket（Ticket、TicketEvent、TicketMedia、Feedback、TicketNoCounter，及 TicketStatus / TicketAction / RejectReason 枚举）、notification（Message、SmsLog）、audit（AuditLog） |
+| `backend/app/core/events.py` | 进程内事件总线 `bus`（事务内 / 提交后两类订阅者） |
+| `backend/app/core/clock.py` | 统一取当前时间、本地日期（测试可替换） |
+| `backend/app/modules/ticket/state_machine.py` | 合法流转表、`resolve()`、`allowed_actions()` |
+| `backend/app/modules/ticket/service.py` | 工单全部操作：派单、改派、驳回、修正类型、接单、退回、处置、撤回、追加、评价、重办、自动归档；工单号生成 |
+| `backend/app/modules/ticket/events.py` | `TicketChanged` 事件 |
+| `backend/app/modules/report/service.py` | `submit_report`：校验（类型 / 楼栋楼层 / 描述 / 照片 / 坐标 / 1 分钟 3 条）并创建上报 + 工单 |
+| `backend/app/modules/config/service.py` | 读系统参数（自动归档时长等） |
 | `backend/app/models.py` | 汇总导入全部模型，供 Alembic 和测试使用 |
 | `backend/alembic/` | 迁移环境（地址取应用配置）；`versions/20261207_e8e23453e351_initial_schema.py` 首次迁移，含 PostGIS 扩展和操作日志防篡改触发器 |
 | `backend/app/scripts/seed.py` | 示例数据：4 部门、4 楼栋 21 楼层、4 类型、8 个参数（含短信模板）、7 个账号（密码 Hazard@2026）；可重复运行，不覆盖已有记录，prod 拒绝执行 |
-| `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` 夹具）、`factories.py`；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据测试 |
+| `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` / `campus` / `published` 夹具）、`factories.py`（含完整测试场景 `Campus`）；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据、状态机、事件总线、工单流程测试 |
 | `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
 | `admin/` `miniprogram/` | 目前各只有 README |
 | `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
@@ -121,3 +133,6 @@
 ### 2026-12-07
 - 完成步骤 3：19 张表的模型、Alembic 首次迁移（升级 / 回退 / `alembic check` 均通过）、示例数据脚本（开发库已初始化）。46 个测试通过。
 - 在设计文档基础上补充了实现所需的表和字段（见第 3 节"数据模型补充"），并同步更新设计文档第 7 节。
+- 完成步骤 4：状态机（纯数据流转表）、事件总线、工单服务全部操作、上报提交服务。187 个测试通过；用"故意改坏代码"验证了状态机和并发接单测试确实能发现问题。
+- 测试清库由 TRUNCATE 改为逐表 DELETE，全量测试从 43 秒降到约 9 秒。
+- 自定决定：修正隐患类型只允许在接单前（设计文档未明确）。

@@ -61,6 +61,22 @@ cp .env.example .env
 - 自动生成识别不了的内容（扩展、触发器）手工写进迁移，见首次迁移。
 - `tests/test_migrations.py` 会检查模型与迁移一致，并验证可以回退再升级。
 
+## 工单状态与事件
+
+- 工单的一切变化都经 `app/modules/ticket/service.py`（提交上报经 `app/modules/report/service.py`），不要在别处直接改 `Ticket.status`。
+- 合法流转表在 `app/modules/ticket/state_machine.py`；服务层负责权限和数据范围（本部门、本人、接单人）。
+- 每次操作写一条 `TicketEvent` 并发布 `TicketChanged`。订阅方式：
+
+```python
+from app.core.events import bus
+from app.modules.ticket.events import TicketChanged
+
+bus.subscribe(TicketChanged, handler)                      # 事务内：handler(session, event)，写库用
+bus.subscribe(TicketChanged, handler, after_commit=True)  # 提交后：handler(event)，调外部系统用
+```
+
+- 服务函数只 flush 不 commit，事务由接口层提交；并发修改同一工单时抛 `TicketConflictError`（409）。
+
 ## 统一错误格式
 
 ```json

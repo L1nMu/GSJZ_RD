@@ -45,9 +45,15 @@ def _test_database() -> Iterator[None]:
 
 
 def truncate_all() -> None:
-    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    """清空所有业务表。测试数据量小，逐表 DELETE 比 TRUNCATE 快得多；
+    操作日志禁止 DELETE（触发器），有数据时才用 TRUNCATE。"""
     with get_engine().begin() as conn:
-        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        for table in reversed(Base.metadata.sorted_tables):
+            if table.name == "audit_logs":
+                if conn.execute(text("SELECT EXISTS (SELECT 1 FROM audit_logs)")).scalar():
+                    conn.execute(text("TRUNCATE audit_logs"))
+            else:
+                conn.execute(table.delete())
 
 
 @pytest.fixture
@@ -65,3 +71,24 @@ def db() -> Iterator[Session]:
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(create_app())
+
+
+@pytest.fixture
+def campus(db: Session):
+    from tests.factories import make_campus
+
+    campus = make_campus(db)
+    db.commit()
+    return campus
+
+
+@pytest.fixture
+def published():
+    """订阅全局事件总线，收集本用例发布的 TicketChanged；用例结束后清空订阅。"""
+    from app.core.events import bus
+    from app.modules.ticket.events import TicketChanged
+
+    events: list[TicketChanged] = []
+    bus.subscribe(TicketChanged, lambda _session, e: events.append(e))
+    yield events
+    bus.unsubscribe_all()
