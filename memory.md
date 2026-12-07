@@ -10,8 +10,8 @@
 
 ## 2. 当前阶段
 
-- **MVP 设计已完成（设计文档 v0.2），尚未开始编码。**
-- 下一步：搭建 MVP 工程骨架（见第 4 节），开工前需用户确认第 6 节中"骨架开工前"的三个问题。
+- **状态：准备就绪。** MVP 设计已完成（设计文档 v0.2），开工前的决策已全部确认，尚未开始编码。
+- 下一步：用户安装 Docker Desktop（第 4 节步骤 0），然后从步骤 1 开始搭建 MVP 工程骨架。
 
 ## 3. 关键决策（摘要）
 
@@ -27,6 +27,7 @@
 | 文件上传 | 小程序 `wx.uploadFile` 传到后端，后端存 MinIO；MinIO 不对外 |
 | AI / 安全脑 / 孪生 | AI 不自研；安全脑和孪生平台无文档，MVP 只预留适配接口和字段 |
 | 规模 | 约 1.2 万师生，单台服务器 + Docker Compose，不用微服务、消息队列、Redis |
+| 本地开发环境 | 数据库、MinIO 用 Docker 跑；Python 依赖用 venv + pip（不用 uv / poetry）；项目要求 Python `>=3.12`（用户未另行指定，按此默认） |
 
 ## 4. 执行步骤（MVP 骨架）
 
@@ -34,7 +35,7 @@
 
 | # | 步骤 | 验证 | 状态 |
 |---|---|---|---|
-| 0 | 环境准备：本地 PostgreSQL（Docker Desktop 或 Homebrew，待定） | 能连上数据库 | ⬜ |
+| 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ⬜ |
 | 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | — | ⬜ |
 | 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ⬜ |
 | 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ⬜ |
@@ -60,16 +61,11 @@
 
 ## 6. 待办与待确认
 
-**骨架开工前需用户确认：**
-1. 本地数据库：装 Docker Desktop（推荐）还是 Homebrew 装 PostgreSQL + PostGIS。
-2. Python 依赖管理：uv（推荐，需 `brew install uv`）还是 venv + pip。
-3. 项目 Python 版本要求：计划 `>=3.12`（本机为 3.15），需确认生产服务器版本。
+**用户待办：** 安装 Docker Desktop。
 
 **需学校 / 外部确认（详见设计文档第 12 节）：** 短信 API、小程序主体与备案、统一认证协议、安全脑和孪生文档、外部地图访问、部门 / 楼栋 / 调度员清单、匿名是否计积分、公网入口方案、内容安全要求。
 
-**仓库遗留问题：** `docs/` 下两个文档（`全员隐患上报与处置系统-产品方案-总结.md`、`全员隐患上报与处置系统-实现思路与系统架构.md`）在 commit `cdcee61` 中提交过，后来在工作区被删除，但删除尚未提交。不是 Claude 删的，等用户决定恢复（`git checkout -- docs/`）还是提交删除。
-
-**本机环境：** Python 3.15、Node 26、npm 11；没有 Docker、PostgreSQL、uv、pnpm。
+**本机环境：** Python 3.15、Node 26、npm 11；没有 Docker、Homebrew、PostgreSQL。
 
 ## 7. 会话记录
 
@@ -85,4 +81,7 @@
 - 决定：移动端只做微信小程序并上线，管理端做 Web。
 - 确认 uni-app 可编译为 `dist/*/mp-weixin` 后导入微信开发者工具。
 - 由此调整：登录改为 openid 绑定学工号；接口按 `/api/mp`、`/api/admin` 分流，只有小程序接口对公网开放；照片改为经后端中转上传；新增小程序上线前置条件。
-- 设计文档升级到 v0.2；更新 CLAUDE.md；新建本文件。骨架步骤中的移动端目录改名为 `miniprogram/`。
+- 设计文档升级到 v0.2；更新 CLAUDE.md；新建本文件（commit `0c94f36`）。骨架步骤中的移动端目录改名为 `miniprogram/`。
+- 确认本地开发环境：数据库用 Docker，Python 依赖用 venv + pip，Python 版本按 `>=3.12`。
+- 应用户要求，提交删除 `docs/` 下两个旧文档（产品方案总结、实现思路与系统架构），内容已被 MVP 设计文档取代，需要时可从 commit `cdcee61` 找回。
+- 项目状态更新为**准备就绪**。
