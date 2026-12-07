@@ -34,6 +34,17 @@ class Settings(BaseSettings):
     wechat_appid: str = ""
     wechat_secret: str = ""
 
+    # 照片等文件存储（本地磁盘，只由后端访问）。相对路径相对于启动目录
+    storage_dir: str = "var/storage"
+    max_upload_bytes: int = 2 * 1024 * 1024  # 小程序上传前已压缩到 ≤1MB，这里留余量
+    file_url_ttl_minutes: int = 30  # 照片签名链接有效期
+
+    # 短信：mock 为模拟实现（学校短信 API 文档到位前）
+    sms_mode: Literal["mock"] = "mock"
+
+    # 进程内定时任务（短信发送与重试、超时自动归档）。测试中关闭
+    scheduler_enabled: bool = True
+
     @model_validator(mode="after")
     def _check_prod(self) -> Settings:
         if self.app_env == "prod":

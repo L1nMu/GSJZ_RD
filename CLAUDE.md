@@ -25,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # 已确定的技术方向
 
-- 后端：Python（FastAPI + SQLAlchemy 2 + Alembic），PostgreSQL + PostGIS，MinIO 存文件，用 Docker Compose 私有化部署在校内。规模约 1.2 万用户，**不引入**微服务、消息队列、Redis。
+- 后端：Python（FastAPI + SQLAlchemy 2 + Alembic），PostgreSQL + PostGIS，照片存本地磁盘（经存储适配接口，以后可换 S3 兼容存储；MinIO 官方镜像已无法获取，故不用），用 Docker Compose 私有化部署在校内。规模约 1.2 万用户，**不引入**微服务、消息队列、Redis。
 - 小程序：uni-app（Vue 3 + TS，命令行工程）。`npm run dev:mp-weixin` / `build:mp-weixin` 编译到 `dist/dev|build/mp-weixin`，再导入微信开发者工具预览、上传。**只改源码，不改 `dist/` 产物。** 组件库只能用支持小程序的（如 uni-ui / wot-design-uni），不能用依赖浏览器 DOM 的库。上报人和处置人员共用一个小程序，原生底部导航不能按角色变化，处置入口放在"我的"页。
 - 管理端：Vue 3 + Element Plus。
 - 测试：pytest。
@@ -41,6 +41,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **匿名 = 对处置人匿名、系统内实名**：上报人必须登录；匿名工单对处置人员和调度员显示"匿名用户"、不显示手机号；只有系统管理员可以查看真实身份，且必须填原因并写审计日志。
 - **登录**：小程序用 `wx.login` 换 openid，首次用学工号 + 密码绑定；管理端用学工号 + 密码。学工号是用户唯一标识，统一身份认证（协议未定）以后通过可替换的认证接口接入。
 - **外部系统一律走适配接口**：微信 code 换 openid、统一身份认证、短信（学校现有 API，文档未到前用模拟实现）、安全脑 AI 研判、数字孪生落图（都没有文档，MVP 不对接，只预留接口和 `ai_label` 等可空字段）。AI 识别不由本系统开发。
-- **照片经后端中转**：小程序用 `wx.uploadFile` 上传到后端，后端存 MinIO；MinIO 不对外暴露，照片只能通过鉴权接口读取。
+- **照片经后端中转**：小程序用 `wx.uploadFile` 上传到后端，后端经存储适配接口写入磁盘（Docker 卷），存储不对外暴露，照片只能通过鉴权接口读取；`<image>` / `<img>` 用后端签发的短时签名链接。
 - 定位用 `wx.getLocation` 取 GCJ-02 坐标，入库时同时保存坐标系。派单以上报人选择的楼栋楼层为准，GPS 坐标只作辅助。
 - 隐患类型、楼栋楼层、部门都放在配置表里，不在代码中写死。

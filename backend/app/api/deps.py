@@ -15,7 +15,7 @@ from app.core.tokens import Audience, decode
 from app.modules.account.models import Role, User, UserStatus
 from app.modules.account.service import ADMIN_ROLES
 
-_bearer = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def client_ip(request: Request) -> str | None:
@@ -23,7 +23,7 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def _authenticate(
+def authenticate_token(
     db: Session, creds: HTTPAuthorizationCredentials | None, audience: Audience
 ) -> User:
     if creds is None or creds.scheme.lower() != "bearer":
@@ -45,16 +45,16 @@ def _authenticate(
 
 def get_mp_user(
     db: Session = Depends(get_db),
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> User:
-    return _authenticate(db, creds, Audience.MP)
+    return authenticate_token(db, creds, Audience.MP)
 
 
 def get_admin_user(
     db: Session = Depends(get_db),
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> User:
-    user = _authenticate(db, creds, Audience.ADMIN)
+    user = authenticate_token(db, creds, Audience.ADMIN)
     if not user.role_set & ADMIN_ROLES:
         raise ForbiddenError("没有管理端权限")
     return user

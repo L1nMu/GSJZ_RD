@@ -74,6 +74,13 @@ cp .env.example .env
 - 可见范围与匿名规则集中在 `app/modules/ticket/policy.py`：列表查询用 `ticket_scope(user, viewpoint)` 过滤，上报人显示用 `reporter_view()`，照片用 `can_view_photos()`。
 - 本地开发时微信登录为模拟实现：`code` 写成 `mock:<设备标识>`，openid 固定为该标识。
 
+## 文件与外部适配
+
+- 外部系统都在 `app/adapters/`：`wechat`（code 换 openid）、`storage`（本地磁盘）、`sms`（模拟）、`safety_brain`（安全脑，未对接）、`twin`（孪生，未对接）。拿到对方文档后只替换实现。
+- 照片：`POST /api/mp/files` 上传（按文件头识别 JPG / PNG / WEBP，≤2MB），返回文件标识；读取 `GET /api/{mp|admin}/files/{id}`，带登录凭证或 `?sig=` 签名。签名由 `app.modules.files.service.file_url()` 在检查权限后生成。
+- 短信：业务中调 `notification.sms.queue_sms()` 写待发送记录（与业务同事务），定时任务每 30 秒发送；失败重试 3 次（1 / 5 / 15 分钟），结果记入 `sms_logs`。
+- 定时任务（`app/core/scheduler.py`）随服务启动：短信发送、待反馈超时自动归档。`SCHEDULER_ENABLED=false` 可关闭（测试中关闭）。
+
 ## 工单状态与事件
 
 - 工单的一切变化都经 `app/modules/ticket/service.py`（提交上报经 `app/modules/report/service.py`），不要在别处直接改 `Ticket.status`。

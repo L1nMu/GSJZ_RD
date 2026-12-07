@@ -160,6 +160,11 @@ class TestSubmit:
             campus.submit(db, file_ids=[foreign])
         assert exc_info.value.code == "INVALID_FILE"
 
+    def test_malformed_file_id(self, db, campus):
+        with pytest.raises(AppError) as exc_info:
+            campus.submit(db, file_ids=["not-a-uuid"])
+        assert exc_info.value.code == "INVALID_FILE"
+
     def test_at_most_nine_photos(self, db, campus):
         files = [make_file(db, campus.reporter) for _ in range(10)]
         with pytest.raises(AppError) as exc_info:

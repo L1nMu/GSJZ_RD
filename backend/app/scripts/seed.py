@@ -20,6 +20,7 @@ from app.core.db import get_session_factory
 from app.core.security import hash_password
 from app.modules.account.models import IdentityType, Role, User, UserRole
 from app.modules.config.models import Building, Category, Department, Floor, Setting
+from app.modules.notification.sms import DEFAULT_TEMPLATES
 
 DEFAULT_SEED_PASSWORD = "Hazard@2026"
 
@@ -47,36 +48,21 @@ CATEGORIES: list[tuple[str, bool, bool, bool, str | None]] = [
     ("紧急求助", False, True, False, "保卫处"),
 ]
 
-_SMS_SUFFIX = "请进入小程序查看。"
-# 短信只写类型和工单号，不含隐患细节
+# 短信模板取 app.modules.notification.sms 的默认值，写入系统参数便于管理员修改
+_SMS_TEMPLATE_NAMES = {
+    "emergency_report": "新上报（紧急求助）→ 调度员值班手机",
+    "dispatch": "派单 / 改派 → 责任部门通知手机号",
+    "reject": "驳回 → 上报人",
+    "resolve": "提交处置结果 → 上报人",
+    "redo": "申请重办 → 接单的处置人员",
+}
 SETTINGS: list[tuple[str, Any, str]] = [
     ("emergency_phone", "027-87000110", "保卫处紧急电话（小程序紧急求助页一键拨号）"),
     ("dispatcher_duty_phone", "13800000001", "调度员值班手机号（紧急求助短信）"),
     ("auto_archive_hours", 72, "待反馈超过该小时数未评价则自动归档"),
-    (
-        "sms_template.emergency_report",
-        "【校园隐患】收到紧急求助工单（{ticket_no}），" + _SMS_SUFFIX,
-        "短信模板：新上报（紧急求助）→ 调度员值班手机",
-    ),
-    (
-        "sms_template.dispatch",
-        "【校园隐患】您部门有新的{category}工单（{ticket_no}），" + _SMS_SUFFIX,
-        "短信模板：派单 / 改派 → 责任部门通知手机号",
-    ),
-    (
-        "sms_template.reject",
-        "【校园隐患】您上报的{category}工单（{ticket_no}）未予受理，" + _SMS_SUFFIX,
-        "短信模板：驳回 → 上报人",
-    ),
-    (
-        "sms_template.resolve",
-        "【校园隐患】您上报的{category}工单（{ticket_no}）已处置完成，" + _SMS_SUFFIX,
-        "短信模板：提交处置结果 → 上报人",
-    ),
-    (
-        "sms_template.redo",
-        "【校园隐患】工单（{ticket_no}）上报人申请重办，" + _SMS_SUFFIX,
-        "短信模板：申请重办 → 接单的处置人员",
+    *(
+        (f"sms_template.{key}", DEFAULT_TEMPLATES[key], f"短信模板：{name}")
+        for key, name in _SMS_TEMPLATE_NAMES.items()
     ),
 ]
 

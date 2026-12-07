@@ -1,6 +1,8 @@
 """测试公共配置：所有测试连接专用测试库 hazard_test，绝不连正式库。"""
 
 import os
+import shutil
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +11,10 @@ DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hazard:hazard@localhost:5432/h
 # 必须在导入 app 之前设置，确保配置读到的是测试库
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+os.environ["SCHEDULER_ENABLED"] = "false"
+# 照片存储使用临时目录，测试结束后删除
+_STORAGE_TMP = tempfile.mkdtemp(prefix="hazard-test-storage-")
+os.environ["STORAGE_DIR"] = _STORAGE_TMP
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -53,6 +59,7 @@ def _test_database() -> Iterator[None]:
     assert url.rsplit("/", 1)[-1].endswith("_test"), f"测试必须使用 *_test 库，当前：{url}"
     command.upgrade(alembic_config(), "head")
     yield
+    shutil.rmtree(_STORAGE_TMP, ignore_errors=True)
     get_engine().dispose()
     get_session_factory.cache_clear()
     get_engine.cache_clear()

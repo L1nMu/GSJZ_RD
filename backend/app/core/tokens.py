@@ -4,6 +4,7 @@ audience 区分用途，小程序与管理端的凭证不能互用：
 - mp：小程序登录凭证
 - admin：管理端登录凭证
 - mp-bind：小程序未绑定时的临时绑定凭证（携带 openid）
+- file：照片签名链接（<image>/<img> 无法携带请求头，用短时签名代替）
 凭证里的 ver 对应 User.token_version；改密码、解绑后版本号加 1，旧凭证随即失效。
 """
 
@@ -25,6 +26,7 @@ class Audience(StrEnum):
     MP = "mp"
     ADMIN = "admin"
     MP_BIND = "mp-bind"
+    FILE = "file"
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ def _ttl(audience: Audience) -> timedelta:
         Audience.MP: timedelta(days=s.mp_token_ttl_days),
         Audience.ADMIN: timedelta(hours=s.admin_token_ttl_hours),
         Audience.MP_BIND: timedelta(minutes=s.bind_token_ttl_minutes),
+        Audience.FILE: timedelta(minutes=s.file_url_ttl_minutes),
     }[audience]
 
 

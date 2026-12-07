@@ -10,25 +10,25 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–5 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–6 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 6（外部适配接口：短信、安全脑、孪生的模拟实现；文件经后端中转存 MinIO）。
+- 下一步：用户确认后做步骤 7（管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页）。
 
 ## 3. 关键决策（摘要）
 
 | 决策 | 结论 |
 |---|---|
 | 产品形态 | 移动端只做微信小程序；管理端 Web，只在校内网访问 |
-| 技术栈 | 后端 Python（FastAPI、SQLAlchemy 2、Alembic、PostgreSQL + PostGIS、MinIO、pytest）；小程序 uni-app（Vue 3 + TS，命令行工程）；管理端 Vue 3 + Element Plus |
+| 技术栈 | 后端 Python（FastAPI、SQLAlchemy 2、Alembic、PostgreSQL + PostGIS、本地磁盘存照片、pytest）；小程序 uni-app（Vue 3 + TS，命令行工程）；管理端 Vue 3 + Element Plus |
 | uni-app 与微信开发者工具 | `npm run dev:mp-weixin` / `build:mp-weixin` 生成 `dist/dev|build/mp-weixin`，在开发者工具中导入该目录预览、上传；只改源码不改产物 |
 | 登录 | 小程序：`wx.login` 换 openid，首次用学工号 + 密码绑定，之后自动登录；管理端：学工号 + 密码；统一身份认证协议未定，先预留接口 |
 | 匿名 | 对处置人匿名，系统内实名 |
 | 通知 | 学校现有短信 API + 站内消息 |
 | 网络 | 小程序接口 `/api/mp/*` 经学校公网 HTTPS 入口开放；管理端接口 `/api/admin/*` 只在校内网 |
-| 文件上传 | 小程序 `wx.uploadFile` 传到后端，后端存 MinIO；MinIO 不对外 |
+| 文件上传 | 小程序 `wx.uploadFile` 传到后端，后端存本地磁盘（存储适配接口）；不对外，读取需鉴权或短时签名链接 |
 | AI / 安全脑 / 孪生 | AI 不自研；安全脑和孪生平台无文档，MVP 只预留适配接口和字段 |
 | 规模 | 约 1.2 万师生，单台服务器 + Docker Compose，不用微服务、消息队列、Redis |
-| 本地开发环境 | 数据库、MinIO 用 Docker 跑；Python 依赖用 venv + pip（不用 uv / poetry） |
+| 本地开发环境 | 数据库用 Docker 跑，照片存 `backend/var/storage`；Python 依赖用 venv + pip（不用 uv / poetry） |
 | Python 版本 | **3.13**（用户让选最稳定的；本机 3.15 太新，部分依赖可能没有预编译包）。本地 venv 和生产镜像 `python:3.13-slim` 都用 3.13 |
 | Git | 直接提交到 `master`，每步一个 commit |
 | 小程序 AppID | 暂无，`manifest.json` 用 `touristappid` 占位 |
@@ -48,6 +48,12 @@
 | 登录失败计数 | 认证失败时接口层先提交失败计数和 `login_failed` 审计再抛错（`run_password_auth`） |
 | 限定照片可见 | 部门新增 `can_view_restricted`（示例数据中保卫处为 true），不按部门名称判断；系统管理员不在可见范围内 |
 | 匿名显示 | 处置人员、调度员、系统管理员一律看到"匿名用户"；管理员查看真实身份走 `POST /api/admin/tickets/{id}/reporter-identity`（必填原因、写审计）。非匿名时处置人员看不到手机号，调度员看到脱敏手机号 |
+| 照片存储（2026-12-07 变更） | **不用 MinIO，改为本地磁盘**：MinIO 官方镜像已拉不到（Docker Hub 仓库移除、quay.io 需登录、bitnami 下架；仅 chainguard/minio:latest 可拉但无法固定版本）。用户让选"最稳定可靠"的方案。`app/adapters/storage.py` 的 `LocalDiskStorage`（原子写入、存储键白名单防路径穿越），以后可加 S3 实现 |
+| 照片读取 | `<image>` / `<img>` 不能带请求头 → 详情接口返回签名链接（JWT aud=file，含文件 id 与渠道，30 分钟）；也支持带登录凭证读取。读权限：上传者本人，或能查看引用该文件的工单且有权看其照片 |
+| 上传校验 | 按文件头识别 JPG / PNG / WEBP（不信任客户端声明），≤2MB（`MAX_UPLOAD_BYTES`）；先写库再写文件 |
+| 短信发送 | `queue_sms` 写 `sms_logs`（同事务）；定时任务 `process_pending` 发送，失败重试 3 次（1 / 5 / 15 分钟），首发 + 3 次仍失败为 failed；SKIP LOCKED 防多进程重复。模板默认值在 `notification/sms.py`，示例数据从这里写入系统参数 |
+| 定时任务 | APScheduler BackgroundScheduler 随应用 lifespan 启停：短信 30 秒、自动归档 5 分钟 |
+| 生产环境模拟短信 | 允许（学校短信 API 未到），启动时记警告 |
 | 并发接单 | 工单 version 乐观锁，后到者得 `TicketConflictError`（409，"工单已被他人处理，请刷新后重试"） |
 
 ## 4. 执行步骤（MVP 骨架）
@@ -56,13 +62,13 @@
 
 | # | 步骤 | 验证 | 状态 |
 |---|---|---|---|
-| 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ✅ Docker 29.10.1 / Compose v5.8.1，守护进程正常 |
+| 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS | `docker compose version` 可用，能连上数据库 | ✅ Docker 29.10.1 / Compose v5.8.1，守护进程正常 |
 | 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | `git check-ignore` 抽查忽略规则 | ✅ |
 | 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ✅ 15 个测试通过 |
 | 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ✅ 19 张表，46 个测试通过 |
 | 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ✅ 7×13 组合全覆盖，共 187 个测试通过 |
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ✅ 248 个测试通过，真实服务冒烟通过 |
-| 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存 MinIO | 适配器测试 | ⬜ |
+| 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存储（改为本地磁盘） | 适配器测试 | ✅ 291 个测试通过，真实服务上传 / 读取冒烟通过 |
 | 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ⬜ |
 | 8 | 小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装 | `build:mp-weixin` 通过，能在开发者工具打开 | ⬜ |
 | 9 | 部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example` | 配置检查（无 Docker 时无法实际启动） | ⬜ |
@@ -84,6 +90,10 @@
 | `backend/app/api/` | `health.py`；`mp/`、`admin/` 两组路由汇总点 |
 | `backend/app/modules/*/models.py` | 各模块表定义：account（User、UserRole）、config（Department、Building、Floor、Category、Setting）、files（StoredFile）、report（Report、ReportMedia）、ticket（Ticket、TicketEvent、TicketMedia、Feedback、TicketNoCounter，及 TicketStatus / TicketAction / RejectReason 枚举）、notification（Message、SmsLog）、audit（AuditLog） |
 | `backend/app/core/tokens.py` | JWT 签发 / 校验（Audience：mp、admin、mp-bind） |
+| `backend/app/adapters/storage.py` `sms.py` `safety_brain.py` `twin.py` | 存储（本地磁盘）、短信（模拟）、安全脑（未对接，返回空）、孪生（未对接，记日志）适配接口 |
+| `backend/app/modules/files/service.py` `api.py` | 图片上传校验与保存、读取权限、签名链接；`POST /api/mp/files`、`GET /api/{mp,admin}/files/{id}` |
+| `backend/app/modules/notification/sms.py` | 短信模板渲染、`queue_sms`、`process_pending`（重试） |
+| `backend/app/core/scheduler.py` | 定时任务：短信发送、自动归档 |
 | `backend/app/adapters/wechat.py` | 微信 code 换 openid：`MockWeChatAuth` / `RealWeChatAuth`（urllib 调 jscode2session），`get_wechat_auth` 依赖 |
 | `backend/app/api/deps.py` | 鉴权依赖：`get_mp_user` / `get_admin_user`（仅校验登录）、`mp_user` / `admin_user`（另要求已改初始密码）、`require_roles` |
 | `backend/app/modules/account/service.py` | `LocalPasswordProvider`（可替换认证提供方，含失败锁定）、绑定 / 解绑 / 改密码、密码强度规则 |
@@ -151,3 +161,7 @@
 - 自定决定：修正隐患类型只允许在接单前（设计文档未明确）。
 - 完成步骤 5：两端登录（小程序 openid 绑定 + 管理端密码）、JWT 凭证隔离与吊销、失败锁定、强制改初始密码、管理员强制解绑、数据可见范围 / 匿名 / 限定照片策略、查看匿名身份审计。248 个测试通过；凭证吊销和匿名隐藏的测试经"故意改坏"验证有效；本地服务冒烟通过。
 - 新增依赖 PyJWT；新增迁移 `2679e83e0645`（部门 `can_view_restricted`），开发库已升级并给保卫处打开该开关。
+- 完成步骤 6：存储 / 短信 / 安全脑 / 孪生适配接口，照片上传与鉴权读取（含签名链接），短信排队与重试，定时任务随应用启停。291 个测试通过；真实服务上传、读取照片冒烟通过。
+- **变更：照片存储由 MinIO 改为本地磁盘**（MinIO 官方镜像已无法获取，用户授权选最稳定的方案），已同步 CLAUDE.md、设计文档、README。
+- 新增依赖 python-multipart、APScheduler。
+- 通知规则（哪个事件给谁发短信 / 站内消息）未做，留到业务阶段作为 TicketChanged 的订阅者实现。

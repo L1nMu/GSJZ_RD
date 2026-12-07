@@ -102,6 +102,10 @@ def make_campus(session: Session) -> Campus:
     session.add_all([guard, logistics, office, hazard, help_, building, other])
     session.flush()
     R, H = Role.REPORTER, Role.HANDLER
+
+    def user(staff_no, roles=(R,), **kw):
+        return make_user(session, staff_no, roles=roles, must_change_password=False, **kw)
+
     return Campus(
         guard_dept=guard,
         logistics_dept=logistics,
@@ -110,11 +114,11 @@ def make_campus(session: Session) -> Campus:
         help=help_,
         building=building,
         other_building=other,
-        reporter=make_user(session, "s001"),
-        other_reporter=make_user(session, "s002"),
-        dispatcher=make_user(session, "d001", roles=[R, Role.DISPATCHER]),
-        guard_a=make_user(session, "g001", roles=[R, H], department_id=guard.id),
-        guard_b=make_user(session, "g002", roles=[R, H], department_id=guard.id),
-        logistics=make_user(session, "l001", roles=[R, H], department_id=logistics.id),
-        admin=make_user(session, "a001", roles=[R, Role.ADMIN]),
+        reporter=user("s001"),
+        other_reporter=user("s002"),
+        dispatcher=user("d001", roles=[R, Role.DISPATCHER]),
+        guard_a=user("g001", roles=[R, H], department_id=guard.id),
+        guard_b=user("g002", roles=[R, H], department_id=guard.id),
+        logistics=user("l001", roles=[R, H], department_id=logistics.id),
+        admin=user("a001", roles=[R, Role.ADMIN]),
     )

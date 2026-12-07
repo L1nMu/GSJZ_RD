@@ -32,5 +32,8 @@ coverage/
 # 小程序：开发者工具的个人配置
 project.private.config.json
 
-# 本地部署数据（数据库、MinIO 卷）
+# 本地部署数据（数据库、照片存储卷）
 deploy/data/
+
+# 后端本地运行时的数据（照片存储等）
+backend/var/

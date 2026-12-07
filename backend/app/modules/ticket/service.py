@@ -185,9 +185,13 @@ def _active_category(session: Session, category_id: int) -> Category:
 
 
 def load_own_files(
-    session: Session, actor: User, file_ids: Sequence[uuid.UUID], *, max_count: int
+    session: Session, actor: User, file_ids: Sequence[uuid.UUID | str], *, max_count: int
 ) -> list[StoredFile]:
     """校验文件存在且由本人上传，按传入顺序返回。"""
+    try:
+        file_ids = [i if isinstance(i, uuid.UUID) else uuid.UUID(str(i)) for i in file_ids]
+    except ValueError as exc:
+        raise invalid("照片标识无效", code="INVALID_FILE") from exc
     if len(set(file_ids)) != len(file_ids):
         raise invalid("照片重复", code="INVALID_FILE")
     if len(file_ids) > max_count:
