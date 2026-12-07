@@ -10,9 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0、1 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–2 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户安装 Python 3.13 后，做步骤 2（后端工程）。
+- 下一步：用户确认后做步骤 3（数据模型 + Alembic 首次迁移 + 示例数据脚本）。
 
 ## 3. 关键决策（摘要）
 
@@ -32,6 +32,9 @@
 | Python 版本 | **3.13**（用户让选最稳定的；本机 3.15 太新，部分依赖可能没有预编译包）。本地 venv 和生产镜像 `python:3.13-slim` 都用 3.13 |
 | Git | 直接提交到 `master`，每步一个 commit |
 | 小程序 AppID | 暂无，`manifest.json` 用 `touristappid` 占位 |
+| 数据库访问 | **同步** SQLAlchemy 2 + psycopg 3（规模小，同步接口在线程池运行足够；代码和测试更简单） |
+| 错误格式 | `{"error": {"code", "message", "details?"}}`，业务代码抛 `AppError` 子类 |
+| 测试库 | 开发 Compose 首次初始化时自动建 `hazard_test`（含 PostGIS）；conftest 强制库名以 `_test` 结尾 |
 
 ## 4. 执行步骤（MVP 骨架）
 
@@ -41,7 +44,7 @@
 |---|---|---|---|
 | 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ✅ Docker 29.10.1 / Compose v5.8.1，守护进程正常 |
 | 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | `git check-ignore` 抽查忽略规则 | ✅ |
-| 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ⬜ |
+| 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ✅ 15 个测试通过 |
 | 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ⬜ |
 | 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ⬜ |
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ⬜ |
@@ -62,18 +65,24 @@
 | `docs/MVP产品设计文档.md` | MVP 需求的唯一依据：范围、角色权限、状态机（5.3 节）、功能、数据模型、网络架构（9.1 节）、小程序上线前置条件（10.1 节）、待确认事项、验收场景 |
 | `docs/全员隐患上报与处置系统 · 产品方案.pdf` | 原始产品方案和 20 条投标参数。纯图片 PDF，需渲染成图片再阅读 |
 | `README.md` | 项目简介、目录结构、开发环境 |
-| `backend/` `admin/` `miniprogram/` `deploy/` | 四个子工程目录，目前各只有一个 README 说明用途和搭建步骤 |
+| `backend/` | 后端工程，README 里有安装、启动、测试命令 |
+| `backend/app/core/` | `config.py` 配置、`db.py` 引擎/会话/ORM 基类（含约束命名规则）、`errors.py` 统一错误格式 |
+| `backend/app/api/` | `health.py`；`mp/`、`admin/` 两组路由汇总点 |
+| `backend/app/modules/` | 六个业务模块空包：account、report、ticket、notification、config、audit |
+| `backend/tests/` | `conftest.py`（切到测试库）、health / 错误格式 / 应用配置测试 |
+| `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
+| `admin/` `miniprogram/` | 目前各只有 README |
 | `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
 
 ## 6. 待办与待确认
 
-**用户待办：** 从 python.org 安装 Python 3.13（macOS 安装包），步骤 2 前需要。
+**用户待办：** 无。
 
-**本机注意：** `docker` 不在 PATH 中，位于 `~/.docker/bin/docker`（命令里用完整路径，或在 Docker Desktop 设置里启用系统级 CLI）。
+**本机注意：** Docker Desktop 已在 `~/.zprofile` 中把 `~/.docker/bin` 加入 PATH，新终端可直接用 `docker`。
 
 **需学校 / 外部确认（详见设计文档第 12 节）：** 短信 API、小程序主体与备案、统一认证协议、安全脑和孪生文档、外部地图访问、部门 / 楼栋 / 调度员清单、匿名是否计积分、公网入口方案、内容安全要求。
 
-**本机环境：** Python 3.15（另需装 3.13）、Node 26、npm 11、Docker Desktop；没有 Homebrew、本机 PostgreSQL。
+**本机环境：** Python 3.15 和 3.13（python.org 安装）、Node 26、npm 11、Docker Desktop；没有 Homebrew、本机 PostgreSQL。
 
 ## 7. 会话记录
 
@@ -98,3 +107,6 @@
 - 用户已安装 Docker Desktop，确认可用（CLI 在 `~/.docker/bin/`）。
 - 开工前确认：Python 用 3.13；直接提交到 master；每步完成后停下确认；AppID 暂用 `touristappid`。
 - 完成步骤 1：四个子工程目录（各含 README）、根 README、完善 `.gitignore`。
+- 用户已安装 Python 3.13（3.13.17）；确认 `docker` 在新终端可用。
+- 完成步骤 2：后端工程（FastAPI 0.165、SQLAlchemy 2.0、psycopg 3），开发 PostGIS 容器 + 测试库，ruff 通过，15 个测试通过，本地 uvicorn 启动后 `/health` 返回正常。
+- 测试客户端依赖改用 `httpx2`（新版 Starlette 已弃用 `httpx`）。
