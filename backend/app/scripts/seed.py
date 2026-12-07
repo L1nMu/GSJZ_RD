@@ -23,12 +23,12 @@ from app.modules.config.models import Building, Category, Department, Floor, Set
 
 DEFAULT_SEED_PASSWORD = "Hazard@2026"
 
-# (名称, 是否责任部门, 通知手机号)
-DEPARTMENTS: list[tuple[str, bool, list[str]]] = [
-    ("保卫处", True, ["13800000101"]),
-    ("后勤管理处", True, ["13800000201", "13800000202"]),
-    ("宿舍管理中心", True, ["13800000301"]),
-    ("信息中心", False, []),
+# (名称, 是否责任部门, 通知手机号, 可查看限定照片)
+DEPARTMENTS: list[tuple[str, bool, list[str], bool]] = [
+    ("保卫处", True, ["13800000101"], True),
+    ("后勤管理处", True, ["13800000201", "13800000202"], False),
+    ("宿舍管理中心", True, ["13800000301"], False),
+    ("信息中心", False, [], False),
 ]
 
 # (名称, 区域, 经度, 纬度, 楼层) —— 坐标为 GCJ-02 示例值
@@ -101,10 +101,15 @@ def seed(session: Session, password: str = DEFAULT_SEED_PASSWORD) -> Counter[str
     created: Counter[str] = Counter()
 
     departments: dict[str, Department] = {}
-    for name, responsible, phones in DEPARTMENTS:
+    for name, responsible, phones, restricted in DEPARTMENTS:
         dept = _get_by(session, Department, name=name)
         if dept is None:
-            dept = Department(name=name, is_responsible=responsible, notify_phones=phones)
+            dept = Department(
+                name=name,
+                is_responsible=responsible,
+                notify_phones=phones,
+                can_view_restricted=restricted,
+            )
             session.add(dept)
             created["department"] += 1
         departments[name] = dept

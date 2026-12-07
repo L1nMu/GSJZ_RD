@@ -6,6 +6,7 @@ from app.modules.account.models import Role, User
 from app.modules.config.models import Building, Category, Department, Setting
 from app.scripts import seed as seed_module
 from app.scripts.seed import seed
+from tests.conftest import prod_settings
 
 
 def test_seed_creates_sample_data(db):
@@ -42,9 +43,8 @@ def test_seed_is_idempotent_and_keeps_admin_changes(db):
 
 
 def test_seed_refuses_prod(monkeypatch, capsys):
-    from app.core.config import Settings
 
-    monkeypatch.setattr(seed_module, "get_settings", lambda: Settings(app_env="prod"))
+    monkeypatch.setattr(seed_module, "get_settings", prod_settings)
     assert seed_module.main() == 1
     assert "拒绝执行" in capsys.readouterr().err
 

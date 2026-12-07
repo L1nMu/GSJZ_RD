@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
 from app.main import create_app
+from tests.conftest import prod_settings
 
 
 def test_docs_available_outside_prod(client: TestClient):
@@ -9,7 +9,7 @@ def test_docs_available_outside_prod(client: TestClient):
 
 
 def test_docs_hidden_in_prod(monkeypatch):
-    monkeypatch.setattr("app.main.get_settings", lambda: Settings(app_env="prod"))
+    monkeypatch.setattr("app.main.get_settings", prod_settings)
     prod = TestClient(create_app())
     assert prod.get("/docs").status_code == 404
     assert prod.get("/openapi.json").status_code == 404

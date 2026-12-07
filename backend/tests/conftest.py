@@ -25,6 +25,20 @@ from app.models import Base  # noqa: E402
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
+def prod_settings(**overrides):
+    """满足生产环境校验的配置（测试"生产环境行为"时使用）。"""
+    from app.core.config import Settings
+
+    values = {
+        "app_env": "prod",
+        "jwt_secret": "p" * 48,
+        "wechat_mode": "real",
+        "wechat_appid": "wx-test",
+        "wechat_secret": "secret",
+    }
+    return Settings(**{**values, **overrides})
+
+
 def alembic_config() -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))

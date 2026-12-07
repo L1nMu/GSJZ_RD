@@ -5,4 +5,7 @@
 
 from fastapi import APIRouter
 
+from app.modules.account.api_mp import router as account_router
+
 router = APIRouter(prefix="/api/mp")
+router.include_router(account_router)

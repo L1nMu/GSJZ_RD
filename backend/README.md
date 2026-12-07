@@ -61,6 +61,19 @@ cp .env.example .env
 - 自动生成识别不了的内容（扩展、触发器）手工写进迁移，见首次迁移。
 - `tests/test_migrations.py` 会检查模型与迁移一致，并验证可以回退再升级。
 
+## 登录与权限
+
+| 端 | 登录 | 凭证有效期 |
+|---|---|---|
+| 小程序 `/api/mp` | `POST /auth/login {code}`：已绑定返回 `access_token`；未绑定返回 `bind_token`，再 `POST /auth/bind` 用学工号 + 密码绑定（初始密码须同时修改） | 30 天，过期后重新调 login 自动续期 |
+| 管理端 `/api/admin` | `POST /auth/login {staff_no, password}`，仅调度员、系统管理员 | 8 小时 |
+
+- 凭证是 JWT，`aud` 区分 `mp` / `admin` / `mp-bind`，两端互不通用。改密码、解绑时 `token_version` 加 1，旧凭证立即失效。
+- 连续 5 次密码错误锁定 15 分钟；未知学工号与密码错误返回相同提示。
+- 接口依赖（`app/api/deps.py`）：业务接口用 `mp_user` / `admin_user`（要求已改初始密码），按角色用 `require_roles(Role.X)`。
+- 可见范围与匿名规则集中在 `app/modules/ticket/policy.py`：列表查询用 `ticket_scope(user, viewpoint)` 过滤，上报人显示用 `reporter_view()`，照片用 `can_view_photos()`。
+- 本地开发时微信登录为模拟实现：`code` 写成 `mock:<设备标识>`，openid 固定为该标识。
+
 ## 工单状态与事件
 
 - 工单的一切变化都经 `app/modules/ticket/service.py`（提交上报经 `app/modules/report/service.py`），不要在别处直接改 `Ticket.status`。
@@ -71,7 +84,7 @@ cp .env.example .env
 from app.core.events import bus
 from app.modules.ticket.events import TicketChanged
 
-bus.subscribe(TicketChanged, handler)                      # 事务内：handler(session, event)，写库用
+bus.subscribe(TicketChanged, handler)  # 事务内：handler(session, event)，写库用
 bus.subscribe(TicketChanged, handler, after_commit=True)  # 提交后：handler(event)，调外部系统用
 ```
 

@@ -31,6 +31,10 @@ class Department(IdMixin, TimestampMixin, Base):
     notify_phones: Mapped[list[str]] = mapped_column(
         ARRAY(String(20)), default=list, server_default="{}"
     )
+    # 本部门处置人员可以查看"照片限定可见"类工单（如可疑人员）的照片，如保卫处
+    can_view_restricted: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
