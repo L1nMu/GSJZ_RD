@@ -10,9 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–2 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–3 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 3（数据模型 + Alembic 首次迁移 + 示例数据脚本）。
+- 下一步：用户确认后做步骤 4（工单状态机 + 进程内事件分发）。
 
 ## 3. 关键决策（摘要）
 
@@ -34,7 +34,11 @@
 | 小程序 AppID | 暂无，`manifest.json` 用 `touristappid` 占位 |
 | 数据库访问 | **同步** SQLAlchemy 2 + psycopg 3（规模小，同步接口在线程池运行足够；代码和测试更简单） |
 | 错误格式 | `{"error": {"code", "message", "details?"}}`，业务代码抛 `AppError` 子类 |
-| 测试库 | 开发 Compose 首次初始化时自动建 `hazard_test`（含 PostGIS）；conftest 强制库名以 `_test` 结尾 |
+| 测试库 | 开发 Compose 首次初始化时自动建 `hazard_test`（含 PostGIS）；conftest 强制库名以 `_test` 结尾，会话开始时迁移到 head，`db` 夹具每个用例后 TRUNCATE 全部业务表 |
+| 数据模型补充 | 在设计文档第 7 节基础上新增：`files` 文件表（UUID 标识）、工单 `version` 乐观锁、`ticket_no_counters` 每日流水、隐患类型 `is_emergency` / `restricted_visibility` 标志、用户 `token_version` 和登录锁定字段；短信模板存 `settings`（`sms_template.<事件>`）；已同步设计文档 |
+| 枚举存储 | VARCHAR 存枚举值（`str_enum`），不用 PG 原生枚举 |
+| 密码哈希 | argon2-cffi（Argon2id） |
+| 楼栋坐标 | 普通经纬度列（GCJ-02），暂不引入 GeoAlchemy2；PostGIS 扩展已启用备用 |
 
 ## 4. 执行步骤（MVP 骨架）
 
@@ -45,7 +49,7 @@
 | 0 | 环境准备：用户从 docker.com 安装 Docker Desktop（本机没有 Homebrew）；之后用容器运行 PostGIS 和 MinIO | `docker compose version` 可用，能连上数据库 | ✅ Docker 29.10.1 / Compose v5.8.1，守护进程正常 |
 | 1 | 仓库结构：`backend/`、`admin/`、`miniprogram/`、`deploy/`，`.gitignore`、README | `git check-ignore` 抽查忽略规则 | ✅ |
 | 2 | 后端工程：FastAPI、配置、数据库连接、统一错误格式、`/health`、模块目录、ruff + pytest | 测试和 ruff 通过 | ✅ 15 个测试通过 |
-| 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ⬜ |
+| 3 | 数据模型 + Alembic 首次迁移 + 示例数据初始化脚本 | 迁移可升级 / 回退 | ✅ 19 张表，46 个测试通过 |
 | 4 | 工单状态机 + 进程内事件分发 | 覆盖全部合法 / 非法流转的单元测试 | ⬜ |
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ⬜ |
 | 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存 MinIO | 适配器测试 | ⬜ |
@@ -66,10 +70,13 @@
 | `docs/全员隐患上报与处置系统 · 产品方案.pdf` | 原始产品方案和 20 条投标参数。纯图片 PDF，需渲染成图片再阅读 |
 | `README.md` | 项目简介、目录结构、开发环境 |
 | `backend/` | 后端工程，README 里有安装、启动、测试命令 |
-| `backend/app/core/` | `config.py` 配置、`db.py` 引擎/会话/ORM 基类（含约束命名规则）、`errors.py` 统一错误格式 |
+| `backend/app/core/` | `config.py` 配置、`db.py` 引擎/会话/ORM 基类（含约束命名规则）、`orm.py` 主键/时间戳混入和枚举列、`errors.py` 统一错误格式、`security.py` 密码哈希 |
 | `backend/app/api/` | `health.py`；`mp/`、`admin/` 两组路由汇总点 |
-| `backend/app/modules/` | 六个业务模块空包：account、report、ticket、notification、config、audit |
-| `backend/tests/` | `conftest.py`（切到测试库）、health / 错误格式 / 应用配置测试 |
+| `backend/app/modules/*/models.py` | 各模块表定义：account（User、UserRole）、config（Department、Building、Floor、Category、Setting）、files（StoredFile）、report（Report、ReportMedia）、ticket（Ticket、TicketEvent、TicketMedia、Feedback、TicketNoCounter，及 TicketStatus / TicketAction / RejectReason 枚举）、notification（Message、SmsLog）、audit（AuditLog） |
+| `backend/app/models.py` | 汇总导入全部模型，供 Alembic 和测试使用 |
+| `backend/alembic/` | 迁移环境（地址取应用配置）；`versions/20261207_e8e23453e351_initial_schema.py` 首次迁移，含 PostGIS 扩展和操作日志防篡改触发器 |
+| `backend/app/scripts/seed.py` | 示例数据：4 部门、4 楼栋 21 楼层、4 类型、8 个参数（含短信模板）、7 个账号（密码 Hazard@2026）；可重复运行，不覆盖已有记录，prod 拒绝执行 |
+| `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` 夹具）、`factories.py`；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据测试 |
 | `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
 | `admin/` `miniprogram/` | 目前各只有 README |
 | `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
@@ -110,3 +117,7 @@
 - 用户已安装 Python 3.13（3.13.17）；确认 `docker` 在新终端可用。
 - 完成步骤 2：后端工程（FastAPI 0.165、SQLAlchemy 2.0、psycopg 3），开发 PostGIS 容器 + 测试库，ruff 通过，15 个测试通过，本地 uvicorn 启动后 `/health` 返回正常。
 - 测试客户端依赖改用 `httpx2`（新版 Starlette 已弃用 `httpx`）。
+
+### 2026-12-07
+- 完成步骤 3：19 张表的模型、Alembic 首次迁移（升级 / 回退 / `alembic check` 均通过）、示例数据脚本（开发库已初始化）。46 个测试通过。
+- 在设计文档基础上补充了实现所需的表和字段（见第 3 节"数据模型补充"），并同步更新设计文档第 7 节。

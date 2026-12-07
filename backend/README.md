@@ -7,12 +7,16 @@ FastAPI 模块化单体（同步 SQLAlchemy 2 + psycopg 3）。接口分两组�
 ```
 app/
   main.py            应用入口，create_app()
-  core/              配置、数据库连接、统一错误格式
+  core/              配置、数据库连接、ORM 公共部件、统一错误格式、密码哈希
+  models.py          汇总导入全部模型（Alembic 依赖）
   api/health.py      /health 健康检查（含数据库连通性）
   api/mp/            /api/mp/* 路由汇总
   api/admin/         /api/admin/* 路由汇总
-  modules/           业务模块：account、report、ticket、notification、config、audit
-tests/               pytest，连接专用测试库 hazard_test
+  modules/           业务模块：account、report、ticket、notification、config、audit、files
+                     各模块的表定义在 <模块>/models.py
+  scripts/seed.py    示例数据初始化（仅开发 / 测试环境）
+alembic/             数据库迁移
+tests/               pytest，连接专用测试库 hazard_test（自动迁移到最新，每个用例后清空）
 ```
 
 ## 本地开发
@@ -28,7 +32,11 @@ python3.13 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 cp .env.example .env
 
-# 3. 启动服务（http://localhost:8000/docs 查看接口文档）
+# 3. 建表并写入示例数据（示例账号密码 Hazard@2026）
+.venv/bin/alembic upgrade head
+.venv/bin/python -m app.scripts.seed
+
+# 4. 启动服务（http://localhost:8000/docs 查看接口文档）
 .venv/bin/uvicorn app.main:app --reload
 
 # 测试与代码检查
@@ -37,6 +45,21 @@ cp .env.example .env
 .venv/bin/pytest tests/test_errors.py::test_validation_error   # 单个用例
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
+
+## 数据库迁移
+
+```bash
+# 改了 app/modules/*/models.py 后生成迁移（生成后务必人工检查）
+.venv/bin/alembic revision --autogenerate -m "说明"
+.venv/bin/alembic upgrade head        # 升级到最新
+.venv/bin/alembic downgrade -1        # 回退一步
+.venv/bin/alembic check               # 检查模型与迁移是否一致
+```
+
+- 新模型要在 `app/models.py` 里导入，否则 Alembic 看不到。
+- 枚举存为 VARCHAR（`app.core.orm.str_enum`），增加取值不需要迁移。
+- 自动生成识别不了的内容（扩展、触发器）手工写进迁移，见首次迁移。
+- `tests/test_migrations.py` 会检查模型与迁移一致，并验证可以回退再升级。
 
 ## 统一错误格式
 

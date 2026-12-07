@@ -1,6 +1,8 @@
 """测试公共配置：所有测试连接专用测试库 hazard_test，绝不连正式库。"""
 
 import os
+from collections.abc import Iterator
+from pathlib import Path
 
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hazard:hazard@localhost:5432/hazard_test"
 
@@ -9,21 +11,55 @@ os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_engine, get_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.models import Base  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def alembic_config() -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", get_settings().database_url)
+    cfg.attributes["configure_logger"] = False  # 不覆盖 pytest 的日志配置
+    return cfg
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _guard_test_database():
+def _test_database() -> Iterator[None]:
     url = get_settings().database_url
     assert url.rsplit("/", 1)[-1].endswith("_test"), f"测试必须使用 *_test 库，当前：{url}"
+    command.upgrade(alembic_config(), "head")
     yield
     get_engine().dispose()
     get_session_factory.cache_clear()
     get_engine.cache_clear()
+
+
+def truncate_all() -> None:
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with get_engine().begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    """真实提交的会话；用例结束后清空所有业务表。"""
+    session = get_session_factory()()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+        truncate_all()
 
 
 @pytest.fixture

@@ -11,6 +11,7 @@ dependencies = [
     "sqlalchemy>=2.0.36,<2.1",
     "psycopg[binary]>=3.2,<4",
     "alembic>=1.14,<2",
+    "argon2-cffi>=23.1",
 ]
 
 [project.optional-dependencies]
@@ -43,3 +44,6 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI 依赖注入的惯用写法
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.Path"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
