@@ -1,0 +1,45 @@
+/* 表单页共用样式（在页面 <style> 中 @import） */
+.form {
+  margin: 32rpx;
+  padding: 16rpx 32rpx 32rpx;
+  background: $card-bg;
+  border-radius: 16rpx;
+}
+
+.form__tip {
+  display: block;
+  padding: 24rpx 0 8rpx;
+  color: $text-secondary;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+
+.form__item {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid $border-color;
+}
+
+.form__label {
+  display: block;
+  margin-bottom: 12rpx;
+  color: $text-secondary;
+  font-size: 26rpx;
+}
+
+.form__input {
+  height: 56rpx;
+  font-size: 30rpx;
+}
+
+.form__error {
+  display: block;
+  margin-top: 24rpx;
+  color: $danger;
+  font-size: 26rpx;
+}
+
+.form__submit {
+  margin-top: 40rpx;
+  background: $primary !important;
+  color: #fff !important;
+}

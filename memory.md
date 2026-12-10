@@ -10,9 +10,10 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–7 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–8 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 8（小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装）。
+- 下一步：用户确认后做步骤 9（部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example`）。
+- 步骤 8 需用户在微信开发者工具中导入 `miniprogram/dist/dev/mp-weixin` 确认页面能正常运行（我无法代为操作）。
 
 ## 3. 关键决策（摘要）
 
@@ -58,6 +59,11 @@
 | 管理端路由 | Vite `base: '/admin/'`，history 模式；开发服务器 `/api` 代理到 `localhost:8000`。菜单角色：工作台、工单台账 → 调度员 + 系统管理员；基础配置、用户与权限、操作日志 → 仅系统管理员 |
 | 管理端测试坑 | Vitest 须内联 Element Plus（`server.deps.inline`）：Node 直接加载时 async-validator 默认导出为对象，`el-form.validate()` 会静默判空表单为通过。浏览器打包不受影响 |
 | Element Plus 引入方式 | 全量引入（包约 1.1MB / gzip 360KB），校内网可接受，`chunkSizeWarningLimit` 调到 1200；图标只引用到的 |
+| 小程序依赖版本 | uni-app 固定 `3.0.0-5030420261029002`（一个多月前发布；最新 12-08 版太新未用），其插件锁定 Vite 5.2.8、Vue 3.4.21；sass 1.77.8、TypeScript 5.9.3、vue-tsc 2.2.12、vitest 1.6.1。package.json 不能设 `"type": "module"`（uni 插件是 CJS） |
+| 小程序登录流程 | 启动时 `wx.login` → `/auth/login`；未绑定跳绑定页；凭证存本地（`hazard-mp-auth`）；401 时自动重新登录并重试一次，并发登录合并为一次；绑定凭证过期自动换新再试；后端要求改初始密码时 reLaunch 到改密页 |
+| 小程序模拟登录 | 开发版默认发 `mock:devtools`（`VITE_MOCK_LOGIN_ID` 可改，设空用真实 wx.login）；发布版构建强制要求 `VITE_API_BASE` 为 HTTPS 且不能设模拟标识（`build-env.ts`） |
+| 小程序接口方法 | 微信 wx.request 不支持 PATCH，`/api/mp` 接口只用 GET / POST / PUT / DELETE |
+| 小程序组件 | 骨架只用内置组件，未引入 uni-ui；底部导航暂只有文字，图标待设计 |
 | 并发接单 | 工单 version 乐观锁，后到者得 `TicketConflictError`（409，"工单已被他人处理，请刷新后重试"） |
 
 ## 4. 执行步骤（MVP 骨架）
@@ -74,7 +80,7 @@
 | 5 | 登录与权限：小程序 openid 绑定学工号（微信接口先用模拟实现）、管理端登录、JWT、角色、部门数据范围、匿名隐藏 | 登录、越权、匿名测试 | ✅ 248 个测试通过，真实服务冒烟通过 |
 | 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存储（改为本地磁盘） | 适配器测试 | ✅ 291 个测试通过，真实服务上传 / 读取冒烟通过 |
 | 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ✅ 36 个测试、类型检查、构建通过；与后端联调登录通过 |
-| 8 | 小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装 | `build:mp-weixin` 通过，能在开发者工具打开 | ⬜ |
+| 8 | 小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装 | `build:mp-weixin` 通过，能在开发者工具打开 | ✅ 39 个测试、类型检查、开发版 / 发布版构建通过；与真实后端冒烟绑定登录通过；开发者工具待用户确认 |
 | 9 | 部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example` | 配置检查（无 Docker 时无法实际启动） | ⬜ |
 | 10 | 更新 CLAUDE.md：安装、启动、测试（含单个测试）命令 | — | ⬜ |
 
@@ -118,7 +124,7 @@
 | `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` / `campus` / `published` 夹具）、`factories.py`（含完整测试场景 `Campus`）；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据、状态机、事件总线、工单流程测试 |
 | `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
 | `admin/` | 管理端工程，README 有命令、结构和约定。`src/api/http.ts` 请求封装、`src/stores/auth.ts` 登录状态、`src/router/{menu,guard,index}.ts` 菜单 / 守卫 / 路由、`src/layouts/AdminLayout.vue` 布局、`src/views/` 登录 / 改密 / 占位 / 无权限 / 404 |
-| `miniprogram/` | 目前只有 README |
+| `miniprogram/` | 小程序工程，README 有命令、开发者工具导入步骤、环境变量和约定。`src/api/request.ts` 请求 / 上传封装、`src/stores/auth.ts` 登录流程、`src/utils/routes.ts` 页面路径与跳转、`src/pages/` 四个 tab 页 + 绑定 / 改密 / 处置工作台、`build-env.ts` 发布版构建检查、`tests/setup.ts` 模拟 uni 与后端 |
 | `.gitignore` | 忽略 venv、缓存、`node_modules`、`dist/`、`.env`（保留 `.env.example`）、`deploy/data/`、小程序 `project.private.config.json` |
 
 ## 6. 待办与待确认
@@ -172,3 +178,8 @@
 - 通知规则（哪个事件给谁发短信 / 站内消息）未做，留到业务阶段作为 TicketChanged 的订阅者实现。
 - 完成步骤 7：管理端工程（登录、首次改密、布局与按角色菜单、路由守卫、请求封装、占位页）。36 个前端测试、类型检查、构建通过；Vite 开发服务器经代理与后端联调登录通过。
 - 排查并修复测试环境问题：Element Plus 表单校验在 Vitest 中静默失效（async-validator 的 CJS/ESM 互操作），已通过内联 Element Plus 解决，并记入 README。
+
+### 2026-12-09
+- 完成步骤 8：小程序工程（uni-app，四个底部导航页、绑定页、改密码页、"我的"页按角色显示处置工作台入口、请求与上传封装、自动登录与凭证失效恢复）。39 个单元测试、类型检查、开发版 / 发布版构建通过；用小程序自身的登录代码对真实后端冒烟（绑定 → 重开自动登录 → 凭证失效自动恢复 → 解绑）通过，`guard01` 已恢复为未绑定。
+- 发现：微信 wx.request 不支持 PATCH，已记入约定；本地存储需先 `toRaw`（测试发现直接存响应式代理会失败）。
+- 用"故意改坏"验证了 401 重试、绑定凭证换新的测试有效。

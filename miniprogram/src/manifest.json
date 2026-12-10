@@ -1,0 +1,28 @@
+{
+  "name": "校园隐患上报",
+  "appid": "",
+  "description": "校园全员隐患上报与处置",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "lazyCodeLoading": "requiredComponents",
+    "permission": {
+      "scope.userLocation": {
+        "desc": "用于记录隐患发生的位置"
+      }
+    },
+    "requiredPrivateInfos": ["getLocation"]
+  },
+  "uniStatistics": {
+    "enable": false
+  },
+  "vueVersion": "3"
+}

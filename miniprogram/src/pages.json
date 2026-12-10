@@ -1,0 +1,29 @@
+{
+  "pages": [
+    { "path": "pages/report/index", "style": { "navigationBarTitleText": "隐患上报" } },
+    { "path": "pages/my-reports/index", "style": { "navigationBarTitleText": "我的上报" } },
+    { "path": "pages/messages/index", "style": { "navigationBarTitleText": "消息" } },
+    { "path": "pages/mine/index", "style": { "navigationBarTitleText": "我的" } },
+    { "path": "pages/bind/index", "style": { "navigationBarTitleText": "绑定账号" } },
+    { "path": "pages/change-password/index", "style": { "navigationBarTitleText": "修改密码" } },
+    { "path": "pages/handler/index", "style": { "navigationBarTitleText": "处置工作台" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "隐患上报",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f5f6f8"
+  },
+  "tabBar": {
+    "color": "#8a8f99",
+    "selectedColor": "#1677ff",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/report/index", "text": "上报" },
+      { "pagePath": "pages/my-reports/index", "text": "我的上报" },
+      { "pagePath": "pages/messages/index", "text": "消息" },
+      { "pagePath": "pages/mine/index", "text": "我的" }
+    ]
+  }
+}
