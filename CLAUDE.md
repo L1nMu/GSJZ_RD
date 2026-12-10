@@ -16,12 +16,76 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # 项目现状
 
-校园"全员隐患上报与处置系统"：移动端只做**微信小程序**，管理端为 **Web 应用**。目前 MVP 设计已完成、**尚未开始编码**，仓库里只有文档：
+校园"全员隐患上报与处置系统"：移动端只做**微信小程序**，管理端为 **Web 应用**。**MVP 骨架已搭好**（后端、管理端、小程序、部署编排），下一阶段按设计文档实现业务功能（上报、派单、处置、评价、通知）。
 
 - `docs/MVP产品设计文档.md`：MVP 的范围、角色权限、工单状态机、通知规则、数据模型、网络架构、小程序上线前置条件、验收场景。**写代码前以它为准**，需求有变化时同步更新它。
 - `docs/全员隐患上报与处置系统 · 产品方案.pdf`：原始产品方案和 20 条投标参数。PDF 是纯图片（文字已转成图形），Read 工具和 pypdf 都提取不到文字，需要先把页面渲染成图片再看（可在临时 venv 中用 pypdfium2）。
+- 各子工程的结构与约定见 `backend/README.md`、`admin/README.md`、`miniprogram/README.md`、`deploy/README.md`。
 
-工程骨架搭好后，在本文件补充构建、启动、测试（包括运行单个测试）的命令。
+# 常用命令
+
+本机没有 Homebrew；`docker` 在 `~/.docker/bin`（新终端已在 PATH 中，非登录 shell 里可能要写全路径）。
+
+## 开发数据库（仓库根目录）
+
+```bash
+docker compose -f deploy/docker-compose.dev.yml up -d --wait   # PostGIS :5432，账号 hazard/hazard，含测试库 hazard_test
+```
+
+## 后端（`backend/` 目录，Python 3.13 venv）
+
+```bash
+python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]" && cp .env.example .env   # 首次
+.venv/bin/alembic upgrade head                 # 迁移到最新
+.venv/bin/python -m app.scripts.seed           # 示例数据（账号密码 Hazard@2026，可重复运行）
+.venv/bin/uvicorn app.main:app --reload        # 启动 http://localhost:8000（/docs 看接口文档）
+
+.venv/bin/pytest                                              # 全部测试（使用 hazard_test 库）
+.venv/bin/pytest tests/test_errors.py                         # 单个文件
+.venv/bin/pytest tests/test_errors.py::test_validation_error  # 单个用例
+.venv/bin/pytest -k "bind"                                    # 按名称过滤
+.venv/bin/ruff check . && .venv/bin/ruff format --check .     # 代码检查
+.venv/bin/alembic revision --autogenerate -m "说明"            # 改模型后生成迁移（须人工检查）
+```
+
+改了 `pyproject.toml` 的依赖后要重新生成 `requirements.lock`（步骤见 `backend/README.md`），否则 `tests/test_requirements_lock.py` 会失败。
+
+## 管理端（`admin/` 目录）
+
+```bash
+npm install
+npm run dev                                   # http://localhost:5173/admin/ ，/api 代理到 :8000
+npm test                                      # 全部测试（vitest）
+npx vitest run tests/guard.spec.ts            # 单个文件
+npx vitest run -t "须修改初始密码"             # 按用例名过滤
+npm run typecheck                             # 类型检查
+npm run build                                 # 类型检查 + 打包
+```
+
+## 小程序（`miniprogram/` 目录）
+
+```bash
+npm install
+npm run dev:mp-weixin                         # 开发版（监听），微信开发者工具导入 dist/dev/mp-weixin
+VITE_API_BASE=https://<学校域名> npm run build:mp-weixin   # 发布版，必须给 HTTPS 地址
+npm test                                      # 全部测试（vitest，模拟 uni）
+npx vitest run tests/auth.test.ts             # 单个文件
+npx vitest run -t "绑定凭证过期"               # 按用例名过滤
+npm run typecheck                             # 类型检查
+```
+
+开发版默认用模拟微信登录（code 为 `mock:devtools`），后端须为 `WECHAT_MODE=mock`（开发默认值）。
+
+## 部署（仓库根目录）
+
+```bash
+bash deploy/smoke-test.sh                     # 构建并启动整套生产编排、逐项检查后销毁（约几分钟）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build --wait   # 正式部署
+```
+
+## 提交前的验证
+
+按改动范围运行：后端 `pytest` + `ruff`；管理端 `npm test` + `npm run typecheck`；小程序 `npm test` + `npm run typecheck` + `build:mp-weixin`；改了 Dockerfile、Nginx 或编排文件时运行 `deploy/smoke-test.sh`。
 
 # 已确定的技术方向
 
