@@ -21,4 +21,14 @@
 - Docker Desktop（本地运行 PostgreSQL + PostGIS）
 - 微信开发者工具（导入 `miniprogram/dist/dev/mp-weixin` 预览）
 
-各部分的安装、启动和测试命令会在工程搭好后补充到本文件和 `CLAUDE.md`。
+各部分的安装、启动和测试命令见 `backend/README.md`、`admin/README.md`、`miniprogram/README.md`。
+
+## 部署
+
+生产环境用 Docker Compose 部署在单台服务器上，详见 [deploy/README.md](deploy/README.md)：
+
+```bash
+cp deploy/.env.example deploy/.env      # 填写密钥、微信 AppID/Secret、监听地址
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build --wait
+bash deploy/smoke-test.sh               # 部署冒烟测试（独立项目名和端口，测完销毁）
+```

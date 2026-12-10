@@ -10,9 +10,9 @@
 
 ## 2. 当前阶段
 
-- **状态：搭建 MVP 骨架中。** 步骤 0–8 完成。
+- **状态：搭建 MVP 骨架中。** 步骤 0–9 完成。
 - 推进方式：**每完成一步停下，等用户确认后再做下一步。**
-- 下一步：用户确认后做步骤 9（部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example`）。
+- 下一步：用户确认后做步骤 10（更新 CLAUDE.md：安装、启动、测试命令）。
 - 步骤 8 需用户在微信开发者工具中导入 `miniprogram/dist/dev/mp-weixin` 确认页面能正常运行（我无法代为操作）。
 
 ## 3. 关键决策（摘要）
@@ -64,6 +64,12 @@
 | 小程序模拟登录 | 开发版默认发 `mock:devtools`（`VITE_MOCK_LOGIN_ID` 可改，设空用真实 wx.login）；发布版构建强制要求 `VITE_API_BASE` 为 HTTPS 且不能设模拟标识（`build-env.ts`） |
 | 小程序接口方法 | 微信 wx.request 不支持 PATCH，`/api/mp` 接口只用 GET / POST / PUT / DELETE |
 | 小程序组件 | 骨架只用内置组件，未引入 uni-ui；底部导航暂只有文字，图标待设计 |
+| 部署结构 | 一个 Nginx 容器两个监听：8080 公网入口只放行 `/api/mp/*`（限流 30r/s、突发 60，`set_real_ip_from ${TRUSTED_PROXY}`）；8081 校内网入口提供 `/admin/`、`/api/admin/*`、`/health`，挂载 `intranet-acl.conf` 访问名单。后端、数据库不映射端口。HTTPS 由学校公网反向代理负责 |
+| 客户端 IP | Nginx 把 `X-Forwarded-For` 覆盖为 `$remote_addr`（不追加），uvicorn `--proxy-headers --forwarded-allow-ips '*'`；冒烟测试验证伪造无效 |
+| 后端镜像 | `python:3.13-slim`，按 `backend/requirements.lock`（与 venv 测试版本一致，有测试校验）安装，非 root（uid 10001），启动时自动迁移，默认单进程（定时任务随进程运行） |
+| 管理端镜像 | Nginx 镜像多阶段构建：`node:24-alpine` 构建管理端，`nginx:1.28-alpine` 托管；构建上下文为仓库根目录（根 `.dockerignore` 只放行 admin/ 和 deploy/nginx/） |
+| 数据卷 | 命名卷 `hazard_pgdata`、`hazard_storage`（照片），备份命令见 deploy/README.md |
+| Nginx 错误格式 | 413 / 429 / 502–504 也返回 `{"error":{code,message}}`；`absolute_redirect off`（跳转不带容器内端口） |
 | 并发接单 | 工单 version 乐观锁，后到者得 `TicketConflictError`（409，"工单已被他人处理，请刷新后重试"） |
 
 ## 4. 执行步骤（MVP 骨架）
@@ -81,7 +87,7 @@
 | 6 | 外部适配接口：短信、安全脑、孪生（模拟实现）；文件经后端中转存储（改为本地磁盘） | 适配器测试 | ✅ 291 个测试通过，真实服务上传 / 读取冒烟通过 |
 | 7 | 管理端工程：Vite + Vue 3 + TS + Element Plus，登录、布局、路由守卫、请求封装、占位页 | vitest 冒烟测试 + 构建通过 | ✅ 36 个测试、类型检查、构建通过；与后端联调登录通过 |
 | 8 | 小程序工程：uni-app，登录 / 绑定页、四个底部导航页、"我的"页处置入口、请求封装 | `build:mp-weixin` 通过，能在开发者工具打开 | ✅ 39 个测试、类型检查、开发版 / 发布版构建通过；与真实后端冒烟绑定登录通过；开发者工具待用户确认 |
-| 9 | 部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example` | 配置检查（无 Docker 时无法实际启动） | ⬜ |
+| 9 | 部署编排：`deploy/docker-compose.yml`、Nginx 按 `/api/mp` 和 `/api/admin` 分流、`.env.example` | `deploy/smoke-test.sh` 实际构建启动并检查 | ✅ 冒烟测试 34 项全部通过；后端 294 个测试通过 |
 | 10 | 更新 CLAUDE.md：安装、启动、测试（含单个测试）命令 | — | ⬜ |
 
 骨架之后：按设计文档逐个实现上报、派单、处置、评价、通知等业务接口和页面。
@@ -122,6 +128,10 @@
 | `backend/alembic/` | 迁移环境（地址取应用配置）；`versions/` 下：首次迁移 `e8e23453e351`（含 PostGIS 扩展和操作日志防篡改触发器）、`2679e83e0645` 部门 `can_view_restricted` |
 | `backend/app/scripts/seed.py` | 示例数据：4 部门、4 楼栋 21 楼层、4 类型、8 个参数（含短信模板）、7 个账号（密码 Hazard@2026）；可重复运行，不覆盖已有记录，prod 拒绝执行 |
 | `backend/tests/` | `conftest.py`（切到测试库、自动迁移、`db` / `campus` / `published` 夹具）、`factories.py`（含完整测试场景 `Campus`）；health、错误格式、应用、迁移、模型约束、密码哈希、示例数据、状态机、事件总线、工单流程测试 |
+| `deploy/docker-compose.yml` `.env.example` | 生产编排与环境变量示例 |
+| `deploy/nginx/` | Nginx 镜像（含管理端构建）、配置模板、代理 / 安全头 / 错误格式片段、校内网访问名单 |
+| `deploy/smoke-test.sh` | 部署冒烟测试：项目名 hazard-smoke、端口 18080/18081，测完销毁 |
+| `backend/Dockerfile` `docker-entrypoint.sh` `requirements.lock` | 后端生产镜像、启动脚本（先迁移）、运行时依赖锁定 |
 | `deploy/docker-compose.dev.yml` | 本地开发用 PostGIS（5432，账号 hazard/hazard）；`deploy/dev/initdb/` 建测试库 |
 | `admin/` | 管理端工程，README 有命令、结构和约定。`src/api/http.ts` 请求封装、`src/stores/auth.ts` 登录状态、`src/router/{menu,guard,index}.ts` 菜单 / 守卫 / 路由、`src/layouts/AdminLayout.vue` 布局、`src/views/` 登录 / 改密 / 占位 / 无权限 / 404 |
 | `miniprogram/` | 小程序工程，README 有命令、开发者工具导入步骤、环境变量和约定。`src/api/request.ts` 请求 / 上传封装、`src/stores/auth.ts` 登录流程、`src/utils/routes.ts` 页面路径与跳转、`src/pages/` 四个 tab 页 + 绑定 / 改密 / 处置工作台、`build-env.ts` 发布版构建检查、`tests/setup.ts` 模拟 uni 与后端 |
@@ -183,3 +193,8 @@
 - 完成步骤 8：小程序工程（uni-app，四个底部导航页、绑定页、改密码页、"我的"页按角色显示处置工作台入口、请求与上传封装、自动登录与凭证失效恢复）。39 个单元测试、类型检查、开发版 / 发布版构建通过；用小程序自身的登录代码对真实后端冒烟（绑定 → 重开自动登录 → 凭证失效自动恢复 → 解绑）通过，`guard01` 已恢复为未绑定。
 - 发现：微信 wx.request 不支持 PATCH，已记入约定；本地存储需先 `toRaw`（测试发现直接存响应式代理会失败）。
 - 用"故意改坏"验证了 401 重试、绑定凭证换新的测试有效。
+
+### 2026-12-10
+- 完成步骤 9：生产部署编排（Nginx 双入口分流、后端镜像、PostGIS、命名卷、日志轮转）、`deploy/.env.example`、部署文档（含备份、回滚）。新增 `backend/requirements.lock` 及一致性测试（后端 294 个测试通过）。
+- 本机有 Docker，用 `deploy/smoke-test.sh` 实际构建并启动整套编排，34 项检查全部通过；过程中发现并修复：跳转地址带了容器内端口（改为 `absolute_redirect off`）。用"故意改坏 X-Forwarded-For"验证了 IP 伪造检查有效。
+- 自定决定：校内网入口默认只绑定 127.0.0.1:8081，需按学校网络改 `INTRANET_BIND`；HTTPS 由学校公网反向代理负责（公网入口方案仍待学校确认）。

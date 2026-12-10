@@ -61,6 +61,15 @@ cp .env.example .env
 - 自动生成识别不了的内容（扩展、触发器）手工写进迁移，见首次迁移。
 - `tests/test_migrations.py` 会检查模型与迁移一致，并验证可以回退再升级。
 
+## 生产镜像与依赖锁定
+
+- 生产镜像见 `Dockerfile`（`python:3.13-slim`，非 root 用户运行，启动时先 `alembic upgrade head`），编排和运维见 `deploy/README.md`。
+- 镜像按 `requirements.lock` 安装精确版本，它必须与本地 venv 中跑过测试的版本一致（`tests/test_requirements_lock.py` 会检查）。
+- 改了 `pyproject.toml` 的依赖后：在 venv 中 `pip install -e ".[dev]"` 并跑通测试，再按以下步骤重新生成锁定文件：
+  1. 在一个临时的干净 venv 中执行 `pip install .`，得到运行时依赖的包名清单。
+  2. 版本取本地开发 venv 中实际安装的版本，写回 `requirements.lock`。
+  3. 文件里不能出现 pytest、ruff 等开发依赖。
+
 ## 登录与权限
 
 | 端 | 登录 | 凭证有效期 |

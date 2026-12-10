@@ -1,0 +1,8 @@
+# 仓库根目录作为 Nginx 镜像的构建上下文，只需要 admin/ 和 deploy/nginx/
+**
+!admin/
+!deploy/nginx/
+admin/node_modules/
+admin/dist/
+admin/*.tsbuildinfo
+admin/coverage/
