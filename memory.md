@@ -31,7 +31,7 @@
 | 规模 | 约 1.2 万师生，单台服务器 + Docker Compose，不用微服务、消息队列、Redis |
 | 本地开发环境 | 数据库用 Docker 跑，照片存 `backend/var/storage`；Python 依赖用 venv + pip（不用 uv / poetry） |
 | Python 版本 | **3.13**（用户让选最稳定的；本机 3.15 太新，部分依赖可能没有预编译包）。本地 venv 和生产镜像 `python:3.13-slim` 都用 3.13 |
-| Git | 直接提交到 `master`，每步一个 commit |
+| Git | 直接提交到 `master`，每步一个 commit；远程仓库 `origin` = https://github.com/L1nMu/GSJZ_RD.git ，本地 `master` 推送到远程 `main` |
 | 小程序 AppID | 暂无，`manifest.json` 用 `touristappid` 占位 |
 | 数据库访问 | **同步** SQLAlchemy 2 + psycopg 3（规模小，同步接口在线程池运行足够；代码和测试更简单） |
 | 错误格式 | `{"error": {"code", "message", "details?"}}`，业务代码抛 `AppError` 子类 |
@@ -198,3 +198,6 @@
 - 完成步骤 9：生产部署编排（Nginx 双入口分流、后端镜像、PostGIS、命名卷、日志轮转）、`deploy/.env.example`、部署文档（含备份、回滚）。新增 `backend/requirements.lock` 及一致性测试（后端 294 个测试通过）。
 - 本机有 Docker，用 `deploy/smoke-test.sh` 实际构建并启动整套编排，34 项检查全部通过；过程中发现并修复：跳转地址带了容器内端口（改为 `absolute_redirect off`）。用"故意改坏 X-Forwarded-For"验证了 IP 伪造检查有效。
 - 自定决定：校内网入口默认只绑定 127.0.0.1:8081，需按学校网络改 `INTRANET_BIND`；HTTPS 由学校公网反向代理负责（公网入口方案仍待学校确认）。- 完成步骤 10：CLAUDE.md 更新项目现状（骨架已完成），新增"常用命令"（开发数据库、后端、管理端、小程序、部署，含运行单个测试）和"提交前的验证"；文档中的命令已逐条运行验证。**MVP 骨架全部完成。**
+
+### 2026-12-16
+- 应用户要求，添加远程仓库 `origin`（https://github.com/L1nMu/GSJZ_RD.git），以提交说明“第一版MVP”将本地 `master` 推送到远程 `main` 分支。
